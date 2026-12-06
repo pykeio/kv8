@@ -131,8 +131,7 @@ jobs:
         env:
           SCCACHE_IDLE_TIMEOUT: 0
         run: |
-          deno run -A tools/patch.ts
-          deno run -A tools/build-v8.ts --target ${{ matrix.config.target }}
+          deno run -A tools/patch.ts && deno run -A tools/build-v8.ts --target ${{ matrix.config.target }}
       - name: Test
         env:
           KV8_BINDING_PATH: ${{ github.workspace }}/upstream/target/${{ matrix.config.target }}/release/gn_out/src_binding.rs

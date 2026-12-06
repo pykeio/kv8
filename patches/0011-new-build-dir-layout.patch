@@ -9,7 +9,7 @@ index d777ae2..fc7af76 100644
 +++ b/build.rs
 @@ -154,15 +154,7 @@ fn main() {
  }
-
+ 
  fn acquire_lock() -> LockFile {
 -  let root = env::current_dir().unwrap();
 -  let out_dir = env::var_os("OUT_DIR").unwrap();
@@ -46,7 +46,7 @@ index d777ae2..fc7af76 100644
 +    maybe_build.parent().unwrap().parent().unwrap()
 +  }.to_path_buf()
  }
-
+ 
  fn replace_non_alphanumeric(url: &str) -> String {
 @@ -1991,23 +1983,7 @@ struct Dirs {
  }
