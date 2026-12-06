@@ -1,0 +1,75 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+Subject: [PATCH] Compatibility with Rust 1.100's new build-dir layout
+
+---
+
+diff --git a/build.rs b/build.rs
+index d777ae2..fc7af76 100644
+--- a/build.rs
++++ b/build.rs
+@@ -154,15 +154,7 @@ fn main() {
+ }
+
+ fn acquire_lock() -> LockFile {
+-  let root = env::current_dir().unwrap();
+-  let out_dir = env::var_os("OUT_DIR").unwrap();
+-  let lockfilepath = root
+-    .join(out_dir)
+-    .parent()
+-    .unwrap()
+-    .parent()
+-    .unwrap()
+-    .join("v8.fslock");
++  let lockfilepath = build_dir().join("v8.fslock");
+   let mut lockfile = LockFile::open(&lockfilepath)
+     .expect("Couldn't open lib download lockfile.");
+   lockfile.lock_with_pid().expect("Couldn't get lock");
+@@ -1044,16 +1036,16 @@ fn build_dir() -> PathBuf {
+      'target/debug/rusty_v8-{hash}').",
+   );
+   let out_dir_abs = cwd.join(out_dir);
+-
+-  // This would be `target/debug` or `target/release`
+-  out_dir_abs
++  let maybe_build = out_dir_abs
+     .parent()
+     .unwrap()
+     .parent()
+-    .unwrap()
+-    .parent()
+-    .unwrap()
+-    .to_path_buf()
++    .unwrap();
++  if maybe_build.file_name().and_then(|s| s.to_str()) == Some("build") {
++    maybe_build.parent().unwrap()
++  } else {
++    maybe_build.parent().unwrap().parent().unwrap()
++  }.to_path_buf()
+ }
+
+ fn replace_non_alphanumeric(url: &str) -> String {
+@@ -1991,23 +1983,7 @@ struct Dirs {
+ }
+ 
+ fn get_dirs() -> Dirs {
+-  // The OUT_DIR is going to be a crate-specific directory like
+-  // "target/debug/build/cargo_gn_example-eee5160084460b2c"
+-  // But we want to share the GN build amongst all crates
+-  // and return the path "target/debug". So to find it, we walk up three
+-  // directories.
+-  // TODO(ry) This is quite brittle - if Cargo changes the directory structure
+-  // this could break.
+-  let out = env::var("OUT_DIR").map(PathBuf::from).unwrap();
+-  let out = out
+-    .parent()
+-    .unwrap()
+-    .parent()
+-    .unwrap()
+-    .parent()
+-    .unwrap()
+-    .to_owned();
+-
++  let out = build_dir();
+   let root = env::var("CARGO_MANIFEST_DIR").map(PathBuf::from).unwrap();
+   let mut dirs = Dirs { out, root };
+   maybe_symlink_root_dir(&mut dirs);
