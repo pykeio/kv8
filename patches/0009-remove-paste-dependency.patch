@@ -445,10 +445,10 @@ index df2f27b..44fbf7b 100644
  
  /// `GcCell` is a zero-overhead memory cell that provides interior mutability
 diff --git a/src/typed_array.rs b/src/typed_array.rs
-index 497359c..781f335 100644
+index 5e07334..f4d0550 100644
 --- a/src/typed_array.rs
 +++ b/src/typed_array.rs
-@@ -5,7 +5,6 @@ use crate::PinScope;
+@@ -6,7 +6,6 @@ use crate::SharedArrayBuffer;
  use crate::TypedArray;
  use crate::binding::v8__TypedArray__kMaxByteLength;
  use crate::support::size_t;
@@ -456,14 +456,14 @@ index 497359c..781f335 100644
  
  unsafe extern "C" {
    fn v8__TypedArray__Length(this: *const TypedArray) -> size_t;
-@@ -25,45 +24,43 @@ impl TypedArray {
+@@ -26,65 +25,63 @@ impl TypedArray {
  }
  
  macro_rules! typed_array {
 -  ($name:ident) => {
 -    paste! {
 -      use crate::$name;
-+  ($name:ident; new = $new:ident, max_length = $max_length:ident) => {
++  ($name:ident; new = $new:ident, new_shared = $new_shared:ident, max_length = $max_length:ident) => {
 +    use crate::$name;
  
 -      unsafe extern "C" {
@@ -472,8 +472,25 @@ index 497359c..781f335 100644
 -          byte_offset: usize,
 -          length: usize,
 -        ) -> *const $name;
+-        fn [< v8__ $name __New__with_shared_buffer >](
+-          buf_ptr: *const SharedArrayBuffer,
+-          byte_offset: usize,
+-          length: usize,
+-        ) -> *const $name;
 -      }
--
++    unsafe extern "C" {
++      fn $new(
++        buf_ptr: *const ArrayBuffer,
++        byte_offset: usize,
++        length: usize,
++      ) -> *const $name;
++      fn $new_shared(
++        buf_ptr: *const SharedArrayBuffer,
++        byte_offset: usize,
++        length: usize,
++      ) -> *const $name;
++    }
+ 
 -      impl $name {
 -        #[inline(always)]
 -        pub fn new<'s>(
@@ -484,16 +501,6 @@ index 497359c..781f335 100644
 -        ) -> Option<Local<'s, $name>> {
 -          unsafe { scope.cast_local(|_| [< v8__ $name __New >](&*buf, byte_offset, length)) }
 -        }
-+    unsafe extern "C" {
-+      fn $new(
-+        buf_ptr: *const ArrayBuffer,
-+        byte_offset: usize,
-+        length: usize,
-+      ) -> *const $name;
-+    }
- 
--        #[doc = concat!("The largest ", stringify!($name), " size that can be constructed using `new`.")]
--        pub const MAX_LENGTH: usize = crate::binding::[< v8__ $name __kMaxLength >];
 +    impl $name {
 +      #[inline(always)]
 +      pub fn new<'s>(
@@ -503,6 +510,37 @@ index 497359c..781f335 100644
 +        length: usize,
 +      ) -> Option<Local<'s, $name>> {
 +        unsafe { scope.cast_local(|_| $new(&*buf, byte_offset, length)) }
++      }
+ 
+-        #[doc = concat!("Creates a ", stringify!($name), " over a `SharedArrayBuffer`.")]
+-        #[inline(always)]
+-        pub fn new_with_shared_buffer<'s>(
+-          scope: &PinScope<'s, '_>,
+-          buf: Local<SharedArrayBuffer>,
+-          byte_offset: usize,
+-          length: usize,
+-        ) -> Option<Local<'s, $name>> {
+-          unsafe {
+-            scope.cast_local(|_| {
+-              [< v8__ $name __New__with_shared_buffer >](&*buf, byte_offset, length)
+-            })
+-          }
++      #[doc = concat!("Creates a ", stringify!($name), " over a `SharedArrayBuffer`.")]
++      #[inline(always)]
++      pub fn new_with_shared_buffer<'s>(
++        scope: &PinScope<'s, '_>,
++        buf: Local<SharedArrayBuffer>,
++        byte_offset: usize,
++        length: usize,
++      ) -> Option<Local<'s, $name>> {
++        unsafe {
++          scope.cast_local(|_| {
++            $new_shared(&*buf, byte_offset, length)
++          })
+         }
+-
+-        #[doc = concat!("The largest ", stringify!($name), " size that can be constructed using `new`.")]
+-        pub const MAX_LENGTH: usize = crate::binding::[< v8__ $name __kMaxLength >];
        }
 +
 +      #[doc = concat!("The largest ", stringify!($name), " size that can be constructed using `new`.")]
@@ -523,15 +561,15 @@ index 497359c..781f335 100644
 -typed_array!(Float64Array);
 -typed_array!(BigUint64Array);
 -typed_array!(BigInt64Array);
-+typed_array!(Uint8Array; new = v8__Uint8Array__New, max_length = v8__Uint8Array__kMaxLength);
-+typed_array!(Uint8ClampedArray; new = v8__Uint8ClampedArray__New, max_length = v8__Uint8ClampedArray__kMaxLength);
-+typed_array!(Int8Array; new = v8__Int8Array__New, max_length = v8__Int8Array__kMaxLength);
-+typed_array!(Uint16Array; new = v8__Uint16Array__New, max_length = v8__Uint16Array__kMaxLength);
-+typed_array!(Int16Array; new = v8__Int16Array__New, max_length = v8__Int16Array__kMaxLength);
-+typed_array!(Uint32Array; new = v8__Uint32Array__New, max_length = v8__Uint32Array__kMaxLength);
-+typed_array!(Int32Array; new = v8__Int32Array__New, max_length = v8__Int32Array__kMaxLength);
-+typed_array!(Float16Array; new = v8__Float16Array__New, max_length = v8__Float16Array__kMaxLength);
-+typed_array!(Float32Array; new = v8__Float32Array__New, max_length = v8__Float32Array__kMaxLength);
-+typed_array!(Float64Array; new = v8__Float64Array__New, max_length = v8__Float64Array__kMaxLength);
-+typed_array!(BigUint64Array; new = v8__BigUint64Array__New, max_length = v8__BigUint64Array__kMaxLength);
-+typed_array!(BigInt64Array; new = v8__BigInt64Array__New, max_length = v8__BigInt64Array__kMaxLength);
++typed_array!(Uint8Array; new = v8__Uint8Array__New, new_shared = v8__Uint8Array__New__with_shared_buffer, max_length = v8__Uint8Array__kMaxLength);
++typed_array!(Uint8ClampedArray; new = v8__Uint8ClampedArray__New, new_shared = v8__Uint8ClampedArray__New__with_shared_buffer, max_length = v8__Uint8ClampedArray__kMaxLength);
++typed_array!(Int8Array; new = v8__Int8Array__New, new_shared = v8__Int8Array__New__with_shared_buffer, max_length = v8__Int8Array__kMaxLength);
++typed_array!(Uint16Array; new = v8__Uint16Array__New, new_shared = v8__Uint16Array__New__with_shared_buffer, max_length = v8__Uint16Array__kMaxLength);
++typed_array!(Int16Array; new = v8__Int16Array__New, new_shared = v8__Int16Array__New__with_shared_buffer, max_length = v8__Int16Array__kMaxLength);
++typed_array!(Uint32Array; new = v8__Uint32Array__New, new_shared = v8__Uint32Array__New__with_shared_buffer, max_length = v8__Uint32Array__kMaxLength);
++typed_array!(Int32Array; new = v8__Int32Array__New, new_shared = v8__Int32Array__New__with_shared_buffer, max_length = v8__Int32Array__kMaxLength);
++typed_array!(Float16Array; new = v8__Float16Array__New, new_shared = v8__Float16Array__New__with_shared_buffer, max_length = v8__Float16Array__kMaxLength);
++typed_array!(Float32Array; new = v8__Float32Array__New, new_shared = v8__Float32Array__New__with_shared_buffer, max_length = v8__Float32Array__kMaxLength);
++typed_array!(Float64Array; new = v8__Float64Array__New, new_shared = v8__Float64Array__New__with_shared_buffer, max_length = v8__Float64Array__kMaxLength);
++typed_array!(BigUint64Array; new = v8__BigUint64Array__New, new_shared = v8__BigUint64Array__New__with_shared_buffer, max_length = v8__BigUint64Array__kMaxLength);
++typed_array!(BigInt64Array; new = v8__BigInt64Array__New, new_shared = v8__BigInt64Array__New__with_shared_buffer, max_length = v8__BigInt64Array__kMaxLength);

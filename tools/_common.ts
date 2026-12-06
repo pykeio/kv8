@@ -28,6 +28,7 @@ export async function patch(noReset: boolean = false) {
 			continue;
 		}
 
+		console.log(`--- ${file.name}`);
 		await $`git apply ${join(PATCHES_DIR, file.name)} --ignore-whitespace --recount --verbose`.cwd(TARGET_DIR);
 	}
 }
