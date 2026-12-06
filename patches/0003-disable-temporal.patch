@@ -34,3 +34,33 @@ index f78efdc..3487937 100644
  
  mod array_buffer;
  mod array_buffer_view;
+diff --git a/tests/test_api.rs b/tests/test_api.rs
+index b59a49b..1f63e19 100644
+--- a/tests/test_api.rs
++++ b/tests/test_api.rs
+@@ -17541,25 +17541,3 @@ fn context_disposed_notification() {
+   isolate.context_disposed_notification(v8::ContextDependants::NoDependants);
+   isolate.context_disposed_notification(v8::ContextDependants::SomeDependants);
+ }
+-
+-#[test]
+-fn temporal_host_system_utc_epoch_nanoseconds_callback() {
+-  let _setup_guard = setup::parallel_test();
+-
+-  unsafe extern "C" fn callback(_context: v8::Local<v8::Context>) -> i64 {
+-    1_700_000_000_000_000_000
+-  }
+-
+-  let isolate = &mut v8::Isolate::new(Default::default());
+-  {
+-    v8::scope!(let scope, isolate);
+-    let context = v8::Context::new(scope, Default::default());
+-    context.set_temporal_host_system_utc_epoch_nanoseconds_callback(callback);
+-    let scope = &mut v8::ContextScope::new(scope, context);
+-
+-    let now = eval(scope, "Temporal.Now.instant().epochNanoseconds.toString()")
+-      .unwrap()
+-      .to_rust_string_lossy(scope);
+-    assert_eq!(now, "1700000000000000000");
+-  }
+-}
