@@ -1,0 +1,43 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+Subject: [PATCH] Add `OwnedIsolate::discard_snapshot`
+
+Allows disposing of a snapshot creator without creating a data blob. V8
+supports this, but regular `OwnedIsolate::drop` panics, so we used to just leak
+the isolate. But since V8 shares builtins through the isolate group's read-only
+heap, and leaking never calls `~SnapshotCreatorImpl()` (which is supposed to
+finalize the RO heap), a leaked snapshot creator that was first in its group
+left the RO heap unfinalized, so the next isolate created in the group would
+crash the process.
+
+---
+
+diff --git a/src/isolate.rs b/src/isolate.rs
+index 53273d5..ffb4a21 100644
+--- a/src/isolate.rs
++++ b/src/isolate.rs
+@@ -3000,6 +3000,25 @@ impl OwnedIsolate {
+     std::mem::forget(self);
+     snapshot_creator.create_blob(function_code_handling)
+   }
++
++  /// Disposes of the isolate without creating a snapshot data blob, e.g. after
++  /// whatever was meant to be snapshotted failed.
++  ///
++  /// Global handles to the isolate must be dropped before calling.
++  ///
++  /// # Panics
++  ///
++  /// Panics if the isolate was not created using [`Isolate::snapshot_creator`]
++  pub fn discard_snapshot(mut self) {
++    let snapshot_creator =
++      self.get_annex_mut().maybe_snapshot_creator.take().unwrap();
++
++    let create_param_allocations = unsafe { self.dispose_annex() };
++
++    std::mem::forget(self);
++    drop(snapshot_creator);
++    drop(create_param_allocations);
++  }
+ }
+ 
+ impl Deref for OwnedIsolate {

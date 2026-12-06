@@ -3021,6 +3021,25 @@ impl OwnedIsolate {
     std::mem::forget(self);
     snapshot_creator.create_blob(function_code_handling)
   }
+
+  /// Disposes of the isolate without creating a snapshot data blob, e.g. after
+  /// whatever was meant to be snapshotted failed.
+  ///
+  /// Global handles to the isolate must be dropped before calling.
+  ///
+  /// # Panics
+  ///
+  /// Panics if the isolate was not created using [`Isolate::snapshot_creator`]
+  pub fn discard_snapshot(mut self) {
+    let snapshot_creator =
+      self.get_annex_mut().maybe_snapshot_creator.take().unwrap();
+
+    let create_param_allocations = unsafe { self.dispose_annex() };
+
+    std::mem::forget(self);
+    drop(snapshot_creator);
+    drop(create_param_allocations);
+  }
 }
 
 impl Deref for OwnedIsolate {
