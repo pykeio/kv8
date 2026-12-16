@@ -7,17 +7,30 @@ relatively minimal, so let's just remove it.
 ---
 
 diff --git a/src/cppgc.rs b/src/cppgc.rs
-index df2f27b..44fbf7b 100644
+index a0b6094..ce70216 100644
 --- a/src/cppgc.rs
 +++ b/src/cppgc.rs
-@@ -452,116 +452,123 @@ impl<T: GarbageCollected> GetRustObj<T> for *mut RustObj {
+@@ -459,129 +459,129 @@ impl MemberStorage for [u8; 8] {
  }
  
  macro_rules! member {
 -  ($( # $attr:tt )* $name:ident) => {
 -    paste::paste! {
 -      #[repr(transparent)]
--      struct [< $name Inner >]([u8; crate::binding:: [< cppgc__ $name _SIZE >]]);
+-      struct [< $name Inner >](
+-        <[u8; crate::binding:: [<cppgc__ $name _SIZE>]] as MemberStorage>::Aligned,
+-      );
+-
+-      const _: () = {
+-        assert!(
+-          std::mem::size_of::<[< $name Inner >]>()
+-            == crate::binding::[<cppgc__ $name _SIZE>]
+-        );
+-        assert!(
+-          std::mem::align_of::<[< $name Inner >]>()
+-            == crate::binding::[<cppgc__ $name _ALIGN>]
+-        );
+-      };
 -
 -      impl [< $name Inner >] {
 -        fn new(ptr: *mut RustObj) -> Self {
@@ -30,6 +43,7 @@ index df2f27b..44fbf7b 100644
 +    $( # $attr:tt )* $name:ident;
 +    Inner = $inner:ident,
 +    SIZE = $size:ident,
++    ALIGN = $align:ident,
 +    construct = $construct:ident,
 +    get = $get:ident,
 +    assign = $assign:ident,
@@ -37,7 +51,12 @@ index df2f27b..44fbf7b 100644
 +    trace = $trace:ident
 +  ) => {
 +    #[repr(transparent)]
-+    struct $inner([u8; crate::binding::$size]);
++    struct $inner(<[u8; crate::binding::$size] as MemberStorage>::Aligned);
++
++    const _: () = {
++      assert!(std::mem::size_of::<$inner>() == crate::binding::$size);
++      assert!(std::mem::align_of::<$inner>() == crate::binding::$align);
++    };
 +
 +    impl $inner {
 +      fn new(ptr: *mut RustObj) -> Self {
@@ -79,7 +98,7 @@ index df2f27b..44fbf7b 100644
 -          unsafe {
 -            [< cppgc__ $name __DESTRUCT >](self);
 -          }
-+    impl Drop for $inner {
++    impl Drop for [< $name Inner >] {
 +      fn drop(&mut self) {
 +        unsafe {
 +          $destruct(self);
@@ -222,7 +241,7 @@ index df2f27b..44fbf7b 100644
        }
      }
    }
-@@ -571,7 +578,14 @@ member! {
+@@ -591,7 +591,15 @@ member! {
    /// Members are used in classes to contain strong pointers to other garbage
    /// collected objects. All Member fields of a class must be traced in the class'
    /// trace method.
@@ -230,6 +249,7 @@ index df2f27b..44fbf7b 100644
 +  Member;
 +  Inner = MemberInner,
 +  SIZE = cppgc__Member_SIZE,
++  ALIGN = cppgc__Member_ALIGN,
 +  construct = cppgc__Member__CONSTRUCT,
 +  get = cppgc__Member__Get,
 +  assign = cppgc__Member__Assign,
@@ -238,7 +258,7 @@ index df2f27b..44fbf7b 100644
  }
  
  member! {
-@@ -581,95 +595,107 @@ member! {
+@@ -601,7 +609,15 @@ member! {
    /// pointee alive. Hence if all pointers to to a heap allocated object are weak
    /// the object will be garbage collected. At the time of GC the weak pointers
    /// will automatically be set to null.
@@ -246,6 +266,7 @@ index df2f27b..44fbf7b 100644
 +  WeakMember;
 +  Inner = WeakMemberInner,
 +  SIZE = cppgc__WeakMember_SIZE,
++  ALIGN = cppgc__WeakMember_ALIGN,
 +  construct = cppgc__WeakMember__CONSTRUCT,
 +  get = cppgc__WeakMember__Get,
 +  assign = cppgc__WeakMember__Assign,

@@ -31,11 +31,10 @@ export async function patch(noReset: boolean = false) {
 		await ensureUpstream();
 	}
 
-	for await (const file of Deno.readDir(PATCHES_DIR)) {
-		if (!file.isFile || !file.name.endsWith('.patch')) {
-			continue;
-		}
-
+	const patches = (await Array.fromAsync(Deno.readDir(PATCHES_DIR)))
+		.filter(p => p.isFile && p.name.endsWith('.patch'))
+		.sort((a, b) => (a.name > b.name) as unknown as number);
+	for (const file of patches) {
 		console.log(`--- ${file.name}`);
 		await $`git apply ${join(PATCHES_DIR, file.name)} --ignore-whitespace --recount --verbose`.cwd(TARGET_DIR);
 	}
