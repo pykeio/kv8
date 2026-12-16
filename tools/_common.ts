@@ -1,5 +1,5 @@
 import $ from '@david/dax';
-import { copy } from '@std/fs';
+import { copy, exists } from '@std/fs';
 import { dirname, fromFileUrl, join } from '@std/path';
 
 export const ROOT = dirname(dirname(fromFileUrl(import.meta.url)));
@@ -10,8 +10,10 @@ export const TARGET_DIR = join(ROOT, 'upstream');
 export const TARGET_SRC_DIR = join(TARGET_DIR, 'src');
 
 export async function ensureUpstream() {
-	await $`git submodule update --init --checkout --recursive upstream`
-		.cwd(ROOT);
+	if (!await exists(join(TARGET_DIR, '.git'))) {
+		await $`git submodule update --init --checkout --recursive upstream`
+			.cwd(ROOT);
+	}
 }
 
 export async function resetUpstream() {
