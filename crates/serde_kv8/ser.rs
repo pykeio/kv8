@@ -43,18 +43,21 @@ where
 pub struct VariantSerializer<'a, 'b, 'c, 'i, S> {
   inner: S,
   scope: ScopePtr<'a, 'b, 'c, 'i>,
+  object_prototype: v8::Local<'a, v8::Value>,
   variant: &'static str,
 }
 
 impl<'a, 'b, 'c, 'i, S> VariantSerializer<'a, 'b, 'c, 'i, S> {
   pub fn new(
     scope: ScopePtr<'a, 'b, 'c, 'i>,
+    object_prototype: v8::Local<'a, v8::Value>,
     variant: &'static str,
     inner: S,
   ) -> Self {
     Self {
       inner,
       scope,
+      object_prototype,
       variant,
     }
   }
@@ -62,10 +65,13 @@ impl<'a, 'b, 'c, 'i, S> VariantSerializer<'a, 'b, 'c, 'i, S> {
   fn end(self, inner: impl FnOnce(S) -> JsResult<'a>) -> JsResult<'a> {
     let value = inner(self.inner)?;
     let scope = &mut *self.scope.borrow_mut();
-    let null = v8::null(scope).into();
     let key = v8_struct_key(scope, self.variant).into();
-    let obj =
-      v8::Object::with_prototype_and_properties(scope, null, &[key], &[value]);
+    let obj = v8::Object::with_prototype_and_properties(
+      scope,
+      self.object_prototype,
+      &[key],
+      &[value],
+    );
     Ok(obj.into())
   }
 }
@@ -179,16 +185,22 @@ impl<'a> ser::SerializeTupleStruct for ArraySerializer<'a, '_, '_, '_> {
 
 pub struct ObjectSerializer<'a, 'b, 'c, 'i> {
   scope: ScopePtr<'a, 'b, 'c, 'i>,
+  object_prototype: v8::Local<'a, v8::Value>,
   keys: Vec<v8::Local<'a, v8::Name>>,
   values: Vec<JsValue<'a>>,
 }
 
 impl<'a, 'b, 'c, 'i> ObjectSerializer<'a, 'b, 'c, 'i> {
-  pub fn new(scope: ScopePtr<'a, 'b, 'c, 'i>, len: usize) -> Self {
+  pub fn new(
+    scope: ScopePtr<'a, 'b, 'c, 'i>,
+    object_prototype: v8::Local<'a, v8::Value>,
+    len: usize,
+  ) -> Self {
     let keys = Vec::with_capacity(len);
     let values = Vec::with_capacity(len);
     Self {
       scope,
+      object_prototype,
       keys,
       values,
     }
@@ -214,10 +226,9 @@ impl<'a> ser::SerializeStruct for ObjectSerializer<'a, '_, '_, '_> {
 
   fn end(self) -> JsResult<'a> {
     let scope = &mut *self.scope.borrow_mut();
-    let null = v8::null(scope);
     let obj = v8::Object::with_prototype_and_properties(
       scope,
-      null.into(),
+      self.object_prototype,
       &self.keys[..],
       &self.values[..],
     );
@@ -330,16 +341,22 @@ impl<'a> ser::SerializeStruct for StructSerializers<'a, '_, '_, '_> {
 // Serializes to JS Objects, NOT JS Maps ...
 pub struct MapSerializer<'a, 'b, 'c, 'i> {
   scope: ScopePtr<'a, 'b, 'c, 'i>,
+  object_prototype: v8::Local<'a, v8::Value>,
   keys: Vec<v8::Local<'a, v8::Name>>,
   values: Vec<JsValue<'a>>,
 }
 
 impl<'a, 'b, 'c, 'i> MapSerializer<'a, 'b, 'c, 'i> {
-  pub fn new(scope: ScopePtr<'a, 'b, 'c, 'i>, len: Option<usize>) -> Self {
+  pub fn new(
+    scope: ScopePtr<'a, 'b, 'c, 'i>,
+    object_prototype: v8::Local<'a, v8::Value>,
+    len: Option<usize>,
+  ) -> Self {
     let keys = Vec::with_capacity(len.unwrap_or_default());
     let values = Vec::with_capacity(len.unwrap_or_default());
     Self {
       scope,
+      object_prototype,
       keys,
       values,
     }
@@ -370,10 +387,9 @@ impl<'a> ser::SerializeMap for MapSerializer<'a, '_, '_, '_> {
   fn end(self) -> JsResult<'a> {
     debug_assert!(self.keys.len() == self.values.len());
     let scope = &mut *self.scope.borrow_mut();
-    let null = v8::null(scope).into();
     let obj = v8::Object::with_prototype_and_properties(
       scope,
-      null,
+      self.object_prototype,
       &self.keys[..],
       &self.values[..],
     );
@@ -383,11 +399,22 @@ impl<'a> ser::SerializeMap for MapSerializer<'a, '_, '_, '_> {
 
 pub struct Serializer<'a, 'b, 'c, 'i> {
   scope: ScopePtr<'a, 'b, 'c, 'i>,
+  object_prototype: v8::Local<'a, v8::Value>,
 }
 
 impl<'a, 'b, 'c, 'i> Serializer<'a, 'b, 'c, 'i> {
   pub fn new(scope: ScopePtr<'a, 'b, 'c, 'i>) -> Self {
-    Serializer { scope }
+    let object_prototype = {
+      let scope = &mut *scope.borrow_mut();
+      match v8::Object::new(scope).get_prototype(scope) {
+        Some(prototype) => prototype,
+        None => v8::null(scope).into(),
+      }
+    };
+    Serializer {
+      scope,
+      object_prototype,
+    }
   }
 }
 
@@ -528,8 +555,9 @@ impl<'a, 'b, 'c, 'i> ser::Serializer for Serializer<'a, 'b, 'c, 'i> {
     value: &T,
   ) -> JsResult<'a> {
     let scope = self.scope;
+    let object_prototype = self.object_prototype;
     let x = self.serialize_newtype_struct(variant, value)?;
-    VariantSerializer::new(scope, variant, x).end(Ok)
+    VariantSerializer::new(scope, object_prototype, variant, x).end(Ok)
   }
 
   /// Serialises any Rust iterable into a JS Array
@@ -558,6 +586,7 @@ impl<'a, 'b, 'c, 'i> ser::Serializer for Serializer<'a, 'b, 'c, 'i> {
   ) -> Result<Self::SerializeTupleVariant> {
     Ok(VariantSerializer::new(
       self.scope,
+      self.object_prototype,
       variant,
       self.serialize_tuple_struct(variant, len)?,
     ))
@@ -568,7 +597,7 @@ impl<'a, 'b, 'c, 'i> ser::Serializer for Serializer<'a, 'b, 'c, 'i> {
     // TODO: consider allowing serializing to v8 Maps (e.g: via a magic type)
     // since they're lighter and better suited for K/V data
     // and maybe restrict keys (e.g: strings and numbers)
-    Ok(MapSerializer::new(self.scope, len))
+    Ok(MapSerializer::new(self.scope, self.object_prototype, len))
   }
 
   /// Serialises Rust typed structs into plain JS objects.
@@ -613,7 +642,7 @@ impl<'a, 'b, 'c, 'i> ser::Serializer for Serializer<'a, 'b, 'c, 'i> {
       }
       _ => {
         // Regular structs
-        let o = ObjectSerializer::new(self.scope, len);
+        let o = ObjectSerializer::new(self.scope, self.object_prototype, len);
         Ok(StructSerializers::Regular(o))
       }
     }
@@ -627,8 +656,9 @@ impl<'a, 'b, 'c, 'i> ser::Serializer for Serializer<'a, 'b, 'c, 'i> {
     len: usize,
   ) -> Result<Self::SerializeStructVariant> {
     let scope = self.scope;
+    let object_prototype = self.object_prototype;
     let x = self.serialize_struct(variant, len)?;
-    Ok(VariantSerializer::new(scope, variant, x))
+    Ok(VariantSerializer::new(scope, object_prototype, variant, x))
   }
 }
 

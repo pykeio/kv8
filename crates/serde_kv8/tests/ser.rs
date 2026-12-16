@@ -28,6 +28,10 @@ function objEqual(a, b) {
 function arrEqual(a, b) {
   return a.length === b.length && a.every((v, i) => v === b[i]);
 }
+
+function plain(o) {
+  return Object.getPrototypeOf(o) === Object.prototype && o.constructor === Object;
+}
 "#;
 const JS_POLLUTE: &str = r#"
 Object.defineProperty(Array.prototype, "0", {
@@ -249,6 +253,41 @@ sertest!(
   ser_json_tuple,
   json!([true, 42, "nabla"]),
   "arrEqual(x, [true, 42, 'nabla'])"
+);
+
+////
+// Prototype tests
+////
+
+#[derive(Debug, Serialize)]
+enum Shape {
+  Circle { radius: u32 },
+  Tagged(u32),
+}
+
+sertest!(
+  ser_struct_prototype,
+  MathOp {
+    a: 1,
+    b: 2,
+    operator: None
+  },
+  "plain(x) && x.a === 1"
+);
+sertest!(
+  ser_map_prototype,
+  json!({ "type": "script", "props": { "children": "x" } }),
+  "plain(x) && plain(x.props) && x.props.children === 'x'"
+);
+sertest!(
+  ser_struct_variant_prototype,
+  Shape::Circle { radius: 3 },
+  "plain(x) && plain(x.Circle) && x.Circle.radius === 3"
+);
+sertest!(
+  ser_newtype_variant_prototype,
+  Shape::Tagged(3),
+  "plain(x) && x.Tagged === 3"
 );
 
 ////
