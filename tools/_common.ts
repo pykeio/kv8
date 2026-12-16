@@ -10,7 +10,7 @@ export const TARGET_DIR = join(ROOT, 'upstream');
 export const TARGET_SRC_DIR = join(TARGET_DIR, 'src');
 
 export async function ensureUpstream() {
-	await $`git submodule update --checkout upstream`
+	await $`git submodule update --init --checkout --recursive upstream`
 		.cwd(SRC_DIR);
 }
 
