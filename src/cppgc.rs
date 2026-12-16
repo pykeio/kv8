@@ -444,11 +444,26 @@ impl<T: GarbageCollected> GetRustObj<T> for *mut RustObj {
   }
 }
 
+// C++ stores a compressed uint32_t or an uncompressed pointer. The binding
+// size selects the alignment; MaybeUninit keeps the slot opaque to Rust.
+trait MemberStorage {
+  type Aligned;
+}
+
+impl MemberStorage for [u8; 4] {
+  type Aligned = std::mem::MaybeUninit<u32>;
+}
+
+impl MemberStorage for [u8; 8] {
+  type Aligned = std::mem::MaybeUninit<u64>;
+}
+
 macro_rules! member {
   (
     $( # $attr:tt )* $name:ident;
     Inner = $inner:ident,
     SIZE = $size:ident,
+    ALIGN = $align:ident,
     construct = $construct:ident,
     get = $get:ident,
     assign = $assign:ident,
@@ -456,7 +471,12 @@ macro_rules! member {
     trace = $trace:ident
   ) => {
     #[repr(transparent)]
-    struct $inner([u8; crate::binding::$size]);
+    struct $inner(<[u8; crate::binding::$size] as MemberStorage>::Aligned);
+
+    const _: () = {
+      assert!(std::mem::size_of::<$inner>() == crate::binding::$size);
+      assert!(std::mem::align_of::<$inner>() == crate::binding::$align);
+    };
 
     impl $inner {
       fn new(ptr: *mut RustObj) -> Self {
@@ -574,6 +594,7 @@ member! {
   Member;
   Inner = MemberInner,
   SIZE = cppgc__Member_SIZE,
+  ALIGN = cppgc__Member_ALIGN,
   construct = cppgc__Member__CONSTRUCT,
   get = cppgc__Member__Get,
   assign = cppgc__Member__Assign,
@@ -591,6 +612,7 @@ member! {
   WeakMember;
   Inner = WeakMemberInner,
   SIZE = cppgc__WeakMember_SIZE,
+  ALIGN = cppgc__WeakMember_ALIGN,
   construct = cppgc__WeakMember__CONSTRUCT,
   get = cppgc__WeakMember__Get,
   assign = cppgc__WeakMember__Assign,
