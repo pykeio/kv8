@@ -9,7 +9,13 @@ export const SRC_DIR = join(ROOT, 'src');
 export const TARGET_DIR = join(ROOT, 'upstream');
 export const TARGET_SRC_DIR = join(TARGET_DIR, 'src');
 
+export async function ensureUpstream() {
+	await $`git submodule update --checkout upstream`
+		.cwd(SRC_DIR);
+}
+
 export async function resetUpstream() {
+	await ensureUpstream();
 	await $`git reset --hard HEAD`
 		.cwd(TARGET_DIR);
 	await $`git submodule foreach --recursive git reset --hard HEAD`
@@ -21,6 +27,8 @@ export async function resetUpstream() {
 export async function patch(noReset: boolean = false) {
 	if (!noReset) {
 		await resetUpstream();
+	} else {
+		await ensureUpstream();
 	}
 
 	for await (const file of Deno.readDir(PATCHES_DIR)) {
@@ -34,6 +42,8 @@ export async function patch(noReset: boolean = false) {
 }
 
 export async function updateSrc() {
+	await ensureUpstream();
+
 	await copy(TARGET_SRC_DIR, SRC_DIR, { overwrite: true });
 
 	const icuPath = 'third_party/icu/common/icudtl.dat';
@@ -42,6 +52,8 @@ export async function updateSrc() {
 }
 
 export async function latestCommit(): Promise<[commit: string, version: string]> {
+	await ensureUpstream();
+
 	const res = (await $`git ls-remote --refs --sort='-version:refname' origin`.cwd(TARGET_DIR).stdout('piped'));
 	const [ commit, ref ] = res.stdout.split('\n')
 		.filter(Boolean)
