@@ -98,7 +98,7 @@ index a0b6094..ce70216 100644
 -          unsafe {
 -            [< cppgc__ $name __DESTRUCT >](self);
 -          }
-+    impl Drop for [< $name Inner >] {
++    impl Drop for $inner {
 +      fn drop(&mut self) {
 +        unsafe {
 +          $destruct(self);
